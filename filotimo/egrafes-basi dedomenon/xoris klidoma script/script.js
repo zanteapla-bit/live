@@ -600,7 +600,6 @@ async function handleAvatarUpload(_0x665822) {
     if (_0x2722d6.error) throw _0x2722d6.error;
     userAvatars[currentUid] = _0x51397b;
     localStorage.setItem("user_avatar_" + currentUid, _0x51397b);
-    // FIX 1: Αποθήκευση και με βάση το username
     localStorage.setItem("avatar_by_name_" + _0x3c28a6, _0x51397b);
     var _0x265d75 = {};
     _0x265d75.uid = currentUid;
@@ -654,7 +653,6 @@ function linkify(_0x38e6a8) {
     );
   });
 }
-// FIX 2: Η getAvatarHtml ψάχνει και με βάση το username
 function getAvatarHtml(_0x201362, _0x3442a2) {
   var _0x5a7ab9 =
     userAvatars[_0x3442a2] ||
@@ -737,6 +735,7 @@ async function loadPrivateMessages(_0x5eb152, _0x3e9e33) {
           .from("private_messages")
           .update(_0x5555ad)
           .in("id", _0x3a53ea);
+        updateUnreadBadge();
       }
     }
   } catch (_0x4b9d67) {}
@@ -1045,6 +1044,7 @@ async function startPrivateChat(_0x2a20a7, _0x2f3b69) {
     delete unreadPrivateMessages[_0x2a20a7];
     updateUserList();
   }
+  updateUnreadBadge();
   document.getElementById("chatMain").classList.add("private-mode");
   document.getElementById("privateHeader").classList.add("show");
   document.getElementById("mainHeader").style.display = "none";
@@ -1258,6 +1258,7 @@ function subscribeToMessages() {
               .from("private_messages")
               .update(_0x2a742d)
               .eq("id", _0x52135e.id);
+            updateUnreadBadge();
           }
         }
       },
@@ -1298,7 +1299,6 @@ function setupPresenceInitial() {
             if (_0x48aa6a.avatar) {
               userAvatars[_0x48aa6a.uid] = _0x48aa6a.avatar;
               localStorage.setItem("user_avatar_" + _0x48aa6a.uid, _0x48aa6a.avatar);
-              // FIX 3: Αποθήκευση και με βάση το username
               localStorage.setItem("avatar_by_name_" + _0x48aa6a.username.toLowerCase(), _0x48aa6a.avatar);
             }
           }
@@ -1346,6 +1346,28 @@ async function goChat(_0x274b4d) {
     showLoginError("⚠️ Συμπλήρωσε όνομα και κωδικό!");
     return;
   }
+
+  // ΕΛΕΓΧΟΣ: είσαι ήδη συνδεδεμένος σε άλλη συσκευή;
+  if (currentSessionId) {
+    try {
+      var _0xchk = await client
+        .from("active_sessions")
+        .select("session_id")
+        .eq("username", _0x32814c.toLowerCase());
+      if (_0xchk.data && _0xchk.data.length > 0) {
+        var _0xother = _0xchk.data.some(function (s) {
+          return s.session_id && s.session_id !== currentSessionId;
+        });
+        if (_0xother) {
+          showLoginError(
+            "⚠️ Ο λογαριασμός είναι ήδη συνδεδεμένος σε άλλη συσκευή!\nΚάνε πρώτα Αποσύνδεση από τον άλλο browser."
+          );
+          return;
+        }
+      }
+    } catch (_0xe1) {}
+  }
+
   try {
     var _0x5e327a = {
       action: "login",
@@ -1357,6 +1379,23 @@ async function goChat(_0x274b4d) {
     localStorage.setItem("chat_uid", _0x4802d0.uid);
     localStorage.setItem("chat_username", _0x32814c);
     localStorage.setItem("chat_password", _0x101a10);
+
+    // Εγγραφή συνεδρίας από frontend
+    if (currentSessionId) {
+      try {
+        await client
+          .from("active_sessions")
+          .delete()
+          .eq("username", _0x32814c.toLowerCase());
+        await client.from("active_sessions").insert([
+          {
+            username: _0x32814c.toLowerCase(),
+            session_id: currentSessionId,
+          },
+        ]);
+      } catch (_0xe2) {}
+    }
+
     await enterChat(_0x32814c, _0x4802d0.uid);
   } catch (_0x587d88) {
     showLoginError(_0x587d88.message);
@@ -1602,7 +1641,6 @@ async function enterChat(_0x40d31a, _0x3ba976) {
   document.getElementById("loginDiv").style.display = "none";
   document.getElementById("chatApp").style.display = "flex";
   document.getElementById("msgInput").focus();
-  // FIX 4: Φόρτωση ΟΛΩΝ των avatars ΠΡΙΝ τα μηνύματα, με αποθήκευση και με βάση το username
   try {
     var _0x53d9d1 = await client
       .from("user_avatars")
